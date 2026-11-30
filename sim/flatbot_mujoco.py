@@ -181,14 +181,14 @@ def _build_ramms_sim_arm(ramms_sim_dir: Path, out_dir: Path, spec: SiteSpec, att
     assert base is not None
     R30 = rpy_matrix(0.0, math.radians(30.0), 0.0)
     base.set("quat", _mj_quat_wxyz(R30))
-    # Shift Robotiq 2F-85 mount +14 mm for Kinova sensor puck (flatbot arm_kinematics.json)
+    # Shift Robotiq 2F-85 mount +14 mm outward (bracelet_link -Z) for Kinova sensor puck (flatbot arm_kinematics.json)
     for b in arm.iter("body"):
         if b.get("name") == "2f85_base_mount":
             pos = [float(v) for v in (b.get("pos") or "0 0 0").split()]
-            pos[2] += 0.014
+            pos[2] -= 0.014
             b.set("pos", _fmt(pos))
-            # Attach arm_tool_frame, wrist camera, and optional fork
-            tf = ET.SubElement(b, "body", name="arm_tool_frame", pos="0 0 0.120")
+            # arm_tool_frame is at 0.061525 + 0.134 = 0.195525 from bracelet; 2f85_base_mount is at 0.068525 + 0.014 = 0.082525
+            tf = ET.SubElement(b, "body", name="arm_tool_frame", pos="0 0 0.113")
             ET.SubElement(tf, "site", name="tool_frame", pos="0 0 0", size="0.01", rgba="0.2 0.9 0.2 1")
             R_cam = quat_matrix(spec.cam_quat_xyzw) @ np.diag([1.0, -1.0, -1.0])
             ET.SubElement(tf, "camera", name="wrist_camera", pos=_fmt(spec.cam_in_tool_m),

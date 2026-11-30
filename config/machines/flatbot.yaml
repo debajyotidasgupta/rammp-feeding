@@ -10,10 +10,10 @@ profiles:
   food: cubes
 
 utensil:
-  glass_to_tip_m: 0.368               # 14.5 in picked fork, from wrist camera glass along its axis to tines
+  glass_to_tip_m: 0.285               # 28.5 cm picked fork, from wrist camera glass along its axis to tines
   pick:
     use: true
-    holder: top                       # black box top holder (24 x 58 mm opening, 1.5 in / 38.1 mm deep)
+    holder: top                       # black box top holder sitting flat on table (24 x 58 mm opening, 38.1 mm deep)
     glass_to_fingertips_m: 0.130      # 5 1/8 in from wrist camera glass to closed fingertips
     prompts: [black rectangular opening, black rectangle, rectangular hole]
     opening_m: [0.024, 0.058, 0.0381]
@@ -73,3 +73,25 @@ guards:
     swing: 1000.0
     retract: 1000.0
     free_space: 1000.0
+
+drinking:                             # shared with rammp-drinking (mounted at /config/local.yaml)
+  mug:                                # from Cup_Assembly_(1).stp CAD (black insulated tumbler + Universal Cup Holder v3 + straw)
+    radius_m: 0.0445                  # 88.9 mm outer diameter
+    height_m: 0.226                   # 225.6 mm tumbler rim height (270 mm with straw)
+    handle_centre_above_bottom_m: 0.150   # centre of Universal Cup Holder v3 hollow window (Z=95..205 mm)
+    handle_to_axis_m: [0.0, -0.0853, 0.0] # cup axis beside handle in handle frame (56.2 mm upper groove pocket)
+    tip_in_tool_m: [-0.0853, 0.0713, 0.175]  # straw rotated +90 deg parallel to +z_tool (camera faces user like feeding!)
+  handle:
+    prompts: [black handle, black cup handle, cup handle, mug handle, black rectangular handle]
+  grasp:
+    pre_m: [0.005, 0.0, 0.145]
+    inside_bottom_m: [0.005, 0.0, 0.048]   # outer bumps of 54 mm Solid_Gripper_Tip dead-centre in handle window
+    inside_top_m: [0.032, 0.0, 0.048]      # seated 1:1 in upper trapezoidal grooves of Universal Cup Holder v3 (Z=190 mm)
+    lifted_m: [0.185, 0.0, 0.048]
+    rise_m: 0.085
+  delivery:
+    wait_open: true                   # MediaPipe open-mouth detection before approaching (straw parallel to camera)
+    pre_approach_wait_s: 0.0          # optional pre-approach pause (override via `rammp site set --drink-wait`)
+    stop_m: 0.10                      # straw tip stops 10 cm short of mouth (tune via `rammp site set --drink-stop`)
+    aim_dz_m: 0.0
+  sip_s: 5.0                          # hold 5 s at mouth to let user drink (tune via `rammp site set --drink-sip`)

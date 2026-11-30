@@ -75,7 +75,7 @@ class SiteSpec:
     cam_in_tool_m: tuple[float, float, float] = (0.00565, 0.07312, -0.11641)
     cam_quat_xyzw: tuple[float, float, float, float] = (-0.003915, 0.010272, 0.999934, 0.003192)
     glass_to_optical_m: float = 0.008
-    glass_to_tip_m: float = 0.368                               # 14.5 in picked fork
+    glass_to_tip_m: float = 0.285                               # 28.5 cm camera glass to fork tip (after lifting)
     glass_to_fingertips_m: float = 0.130                        # 5 1/8 in closed fingertips
     utensil_from_tool_m: tuple[float, float, float] = (0.0, 0.0, 0.05)
     utensil_radius_m: float = 0.017
@@ -93,7 +93,7 @@ class SiteSpec:
     holder_lift_m: float = 0.07
     # Seated user mouth (flatbot: chair centreline y=-0.351, front of torso x=-0.203, mouth ~1.10 m off floor -> z~0.58)
     mouth: tuple[float, float, float] = (-0.18, -0.28, 0.58)
-    delivery_stop_m: float = 0.04
+    delivery_stop_m: float = 0.08                               # 8 cm short of mouth (matches config/rammp.yaml)
     # Safety margins
     min_margin_deg: float = 8.0                                 # > cuRobo's 5.73 deg (0.1 rad) margin
     min_lift_margin_deg: float = 6.2                            # lift end state must also clear cuRobo's 0.1 rad margin

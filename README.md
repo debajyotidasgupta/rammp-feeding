@@ -7,7 +7,7 @@ It runs as a capability engine (rammp-kitchen-capability-engines' `CapabilityEng
 orchestrator starts its actions, `start_meal`, `feed` (one bite) and `finish_meal`, and nothing moves otherwise
 ([interface](docs/interface.md)). The `rammp` command runs the same steps by hand, for setting up a site.
 
-**Release 0.7.1:** `debajyotidasgupta/rammp-feeding:0.7.1` (Docker Hub, arm64), for the arm stack's 2.0 generation
+**Release 0.7.2:** `debajyotidasgupta/rammp-feeding:0.7.2` (Docker Hub, arm64), for the arm stack's 2.0 generation
 (kinova-gen3-ros2 2.0.0, rammp-curobo 2.0.1); 0.2.5 is for the 1.1.0 stack. It is the `feeding` node of
 rammp-deployments' `december_2026/sheppy-manifest.yaml`, copied from `rammp-alternative.yaml`.
 
@@ -29,6 +29,8 @@ When the arm, the bowl or the user moves, run `rammp setup` (or one of its steps
 
 | Page | Contents |
 | --- | --- |
+| [cheatsheet.md](cheatsheet.md) | **Feeding operator cheatsheet**: emergency stop, 1-command-per-step fork pickup / bite loop / drop-off, ROS 2 actions, and live MuJoCo + Jetson SAM3 twin |
+| [docs/flatbot_runbook.md](docs/flatbot_runbook.md) | **Operator runbook**: tiny step-by-step commands for feeding, wrist-camera segmentation checks, and `rammp site` reconfiguration between experiments |
 | [docs/index.mdx](docs/index.mdx) | What it does, the commands, the exit codes |
 | [docs/porting.md](docs/porting.md) | The deployment checklist, and what to redo when the setup changes |
 | [docs/interface.md](docs/interface.md) | The ROS interfaces |

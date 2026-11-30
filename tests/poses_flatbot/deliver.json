@@ -1,20 +1,12 @@
 {
- "name": "deliver",
  "joints_deg": [
-  111.649,
-  -38.23,
-  -33.813,
-  101.346,
-  39.294,
-  92.476,
-  -169.057
+  -78.9,
+  36.4,
+  -22.7,
+  -99.1,
+  46.3,
+  -93.8,
+  14.5
  ],
- "certified": true,
- "site": "flatbot",
- "tool_from_flange_m": [
-  0.0,
-  0.0,
-  0.134
- ],
- "t": 1796010036.9785678
+ "note": "flatbot optimal single-branch (J4<0) deliver facing user for 28.5 cm fork (margin 25.9 deg, 8 cm stop)"
 }

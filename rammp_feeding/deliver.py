@@ -91,7 +91,46 @@ def approach(arm: Arm, mouth: np.ndarray) -> None:
     log.info("    presented: the tip %.0f mm from the mouth", 1000 * np.linalg.norm(mouth - arm.tip()))
 
 
-def present(robot, arm: Arm, face, out: Path | None, wait_open: bool = True, open_timeout_s: float | None = None) -> int:
+def _last_mouth_file() -> Path:
+    from rammp_feeding.config import state_dir
+    return state_dir() / "last_mouth.json"
+
+
+def _save_mouth(mouth: np.ndarray, out: Path | None) -> None:
+    payload = dict(mouth=[float(v) for v in mouth], t=time.time())
+    record.save_json(out, "mouth.json", payload)
+    try:
+        _last_mouth_file().write_text(json.dumps(payload, indent=1))
+    except OSError:
+        pass
+
+
+def _load_mouth(out: Path | None) -> np.ndarray | None:
+    for p in ([out / "mouth.json"] if out is not None else []) + [_last_mouth_file()]:
+        if p.exists():
+            try:
+                return np.array(json.loads(p.read_text())["mouth"], float)
+            except (ValueError, KeyError, OSError):
+                pass
+    return None
+
+
+def wait_before_approach(robot, seconds: float) -> None:
+    """Standardized countdown wait (e.g. 5 s for drinking) before moving toward the mouth; checks cancel at 20 Hz."""
+    seconds = float(seconds)
+    if seconds <= 0.0:
+        return
+    log.info("    waiting %.1f s before approaching the mouth", seconds)
+    t_end = time.time() + seconds
+    while time.time() < t_end:
+        robot.check()
+        time.sleep(0.05)
+
+
+def observe_mouth(robot, arm: Arm, face, out: Path | None, wait_open: bool = True,
+                  open_timeout_s: float | None = None) -> tuple[int, np.ndarray | None]:
+    """Find the face from look 1 (or look 2), optionally wait for an open mouth, and return (rc, mouth_xyz).
+    rc == 0 with mouth_xyz on success; rc == 7 if the user did not open their mouth; raises MoveError if no usable mouth."""
     cam = robot.cameras["camera"]
     for look in (1, 2):
         if look == 2:
@@ -107,16 +146,26 @@ def present(robot, arm: Arm, face, out: Path | None, wait_open: bool = True, ope
         if wait_open:
             got = face.wait_open(cam, float(DL.open_mouth_timeout_s if open_timeout_s is None else open_timeout_s), out)
             if got is None:
-                return 7
+                return 7, None
         else:
             got = cam.frame()
         mouth = measure_mouth(robot, arm, face, got[0], got[1], out, look)
         if mouth is not None:
             scene.measured_mouth(mouth, axis(arm.tool()[1]))   # the user in the planner's world from here on
-            record.save_json(out, "mouth.json", dict(mouth=[float(v) for v in mouth], t=time.time()))
-            approach(arm, mouth)
-            return 0
+            _save_mouth(mouth, out)
+            return 0, mouth
     raise MoveError("no usable mouth from either look")
+
+
+def present(robot, arm: Arm, face, out: Path | None, wait_open: bool = True, open_timeout_s: float | None = None,
+            pre_approach_wait_s: float | None = None) -> int:
+    rc, mouth = observe_mouth(robot, arm, face, out, wait_open, open_timeout_s)
+    if rc != 0 or mouth is None:
+        return rc
+    wait_s = float(DL.get("pre_approach_wait_s", 0.0) if pre_approach_wait_s is None else pre_approach_wait_s)
+    wait_before_approach(robot, wait_s)
+    approach(arm, mouth)
+    return 0
 
 
 def bite(robot, arm: Arm, timeout_s: float, settle_s: float | None = None) -> int:
@@ -177,19 +226,25 @@ def retract(robot, arm: Arm) -> None:
 def deliver(robot, arm: Arm, face, out: Path | None, stop_after: str = "", start_at: str = "swing",
             wait_open: bool = True, open_timeout_s: float | None = None, bite_timeout_s: float | None = None,
             settle_s: float | None = None, step=None) -> int:
-    """swing -> present -> bite -> retract. 4: no bite (retracted); 7: declined (retracted); 8: the presentation refused
-    (retracted). The waits default to delivery.*; step(name), if given, is called as each stage starts."""
-    stages = ["swing", "present", "bite", "retract"]
-    run = stages[stages.index(start_at):]
+    """swing -> look -> approach (alias: present) -> bite -> retract.
+    4: no bite (retracted); 7: declined (retracted); 8: the presentation refused (retracted)."""
+    stages = ["swing", "look", "approach", "bite", "retract"]
+    norm_start = "look" if start_at == "present" else start_at
+    norm_stop = "approach" if stop_after == "present" else stop_after
+    run = stages[stages.index(norm_start):]
     step = step or (lambda name: None)
-    if "present" not in run and out is not None and (out / "mouth.json").exists():   # this bite's mouth, by its present
-        scene.measured_mouth(json.loads((out / "mouth.json").read_text())["mouth"])
+    mouth = None
+    if "look" not in run:
+        mouth = _load_mouth(out)
+        if mouth is not None:
+            scene.measured_mouth(mouth, axis(arm.tool()[1]))
     if "swing" in run:
         step("swing")
         swing(arm)
-        if stop_after == "swing":
+        if norm_stop == "swing":
             return 0
-    if "present" in run:
+    if "look" in run and "approach" in run and norm_stop != "look":
+        # Classic combined present path (retracting on decline/refusal for safety)
         step("present")
         try:
             rc = present(robot, arm, face, out, wait_open, open_timeout_s)
@@ -204,13 +259,32 @@ def deliver(robot, arm: Arm, face, out: Path | None, stop_after: str = "", start
             step("retract")
             retract(robot, arm)
             return 7
-        if stop_after == "present":
+        if norm_stop == "approach":
             return 0
+    else:
+        if "look" in run:
+            step("look")
+            rc, mouth = observe_mouth(robot, arm, face, out, wait_open, open_timeout_s)
+            if rc == 7:
+                log.info("    no open mouth -- stopping at delivery look")
+                return 7
+            if norm_stop == "look":
+                return 0
+        if "approach" in run:
+            step("approach")
+            if mouth is None:
+                mouth = _load_mouth(out)
+            if mouth is None:
+                raise MoveError("no measured mouth yet -- run `rammp deliver --start-at look --stop-after look` first")
+            wait_before_approach(robot, float(DL.get("pre_approach_wait_s", 0.0)))
+            approach(arm, mouth)
+            if norm_stop == "approach":
+                return 0
     if "bite" in run:
         step("bite")
         rc = sensing.now().bite(robot, arm, float(DL.bite_timeout_s if bite_timeout_s is None else bite_timeout_s),
                                 settle_s)
-        if stop_after == "bite":
+        if norm_stop == "bite":
             return rc
         step("retract")
         retract(robot, arm)

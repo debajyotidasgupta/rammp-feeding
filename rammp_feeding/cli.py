@@ -69,7 +69,8 @@ from rammp_feeding.jog import ARGS as JOG_ARGS
 log = logging.getLogger("rammp")
 # --stop-after / --start-at per command (empty: the whole command / from its first stage)
 STAGES = dict(acquire=(("over", "hover30", "hover10", "plunge"), ("over", "scoop")),
-              deliver=(("swing", "present", "bite"), ("swing", "present", "bite", "retract")))
+              deliver=(("swing", "look", "approach", "present", "bite"),
+                       ("swing", "look", "approach", "present", "bite", "retract")))
 STAGES.update({"pick-fork": (PICK_STEPS, PICK_STEPS), "put-fork": (PUT_STEPS, PUT_STEPS)})
 TIP_FREE = ("check", "state", "capture", "calibrate-wrist", "gripper")   # (and home --direct): no tip model, no wrist
                                                                           # camera
@@ -249,6 +250,9 @@ def main(argv=None) -> int:
     if raw_args and raw_args[0] == "certify":
         from rammp_feeding.certify import main as certify_main
         return certify_main(raw_args[1:])
+    if raw_args and raw_args[0] == "site":
+        from rammp_feeding.site import main as site_main
+        return site_main(raw_args[1:])
     ap = argparse.ArgumentParser(prog="rammp", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["check", "state", "home", "detect", "perceive", "acquire", "rise", "deliver",
                                         "retract", "feed", "locate-scene", "calibrate-scene", "calibrate-wrist",

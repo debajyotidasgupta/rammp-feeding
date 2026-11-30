@@ -1,20 +1,12 @@
 {
- "name": "home",
  "joints_deg": [
-  9.847,
-  -57.96,
-  162.661,
-  -131.969,
-  -25.804,
-  15.996,
-  101.977
+  -151.6,
+  45.7,
+  -8.7,
+  -81.9,
+  -21.7,
+  -88.9,
+  8.3
  ],
- "certified": true,
- "site": "flatbot",
- "tool_from_flange_m": [
-  0.0,
-  0.0,
-  0.134
- ],
- "t": 1796010036.9785678
+ "note": "flatbot optimal single-branch (J4<0) home for 28.5 cm fork + black-box holder (margin 30.9 deg, 51.9 deg L1 to fork_look)"
 }

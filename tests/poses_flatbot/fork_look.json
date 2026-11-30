@@ -1,20 +1,12 @@
 {
- "name": "fork_look",
  "joints_deg": [
-  32.248,
-  -5.846,
-  8.958,
-  51.274,
-  -19.606,
-  110.005,
-  -149.437
+  -148.8,
+  40.7,
+  -14.7,
+  -67.2,
+  -21.7,
+  -105.0,
+  1.1
  ],
- "certified": true,
- "site": "flatbot",
- "tool_from_flange_m": [
-  0.0,
-  0.0,
-  0.134
- ],
- "t": 1796010036.9785678
+ "note": "flatbot optimal single-branch (J4<0) fork_look over black-box top holder at (0.50, 0.08, 0.377) (margin 14.7 deg)"
 }

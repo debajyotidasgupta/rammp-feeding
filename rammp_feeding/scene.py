@@ -40,9 +40,27 @@ CAM_IN_TOOL = None if _MOUNT.camera_in_tool_m is None else np.array(_MOUNT.camer
 CAM_ROT = None if _MOUNT.rotation_quat_xyzw is None else np.round(quat_matrix(_MOUNT.rotation_quat_xyzw), 12) + 0.0
 
 
+def cam_in_tool() -> np.ndarray | None:
+    """Live camera origin in tool frame (falls back to module snapshot if cfg was not reloaded)."""
+    v = cfg.camera.mount.get("camera_in_tool_m", None)
+    return CAM_IN_TOOL if v is None else np.array(v, float)
+
+
+def cam_rot() -> np.ndarray | None:
+    """Live camera optical rotation in tool frame."""
+    q = cfg.camera.mount.get("rotation_quat_xyzw", None)
+    return CAM_ROT if q is None else np.round(quat_matrix(q), 12) + 0.0
+
+
+def refresh_mount() -> None:
+    """Sync module-level CAM_IN_TOOL / CAM_ROT after config.reload()."""
+    global CAM_IN_TOOL, CAM_ROT
+    CAM_IN_TOOL, CAM_ROT = cam_in_tool(), cam_rot()
+
+
 def cam_to_tool(p_cam) -> np.ndarray:
     """A point in the colour camera's optical frame (x right, y down, z out of the lens) -> the tool frame."""
-    return CAM_IN_TOOL + CAM_ROT @ np.asarray(p_cam, float)
+    return cam_in_tool() + cam_rot() @ np.asarray(p_cam, float)
 
 
 def tip_in_tool(cam) -> np.ndarray:
@@ -65,7 +83,20 @@ def shifted_tip_px(arm, shift_m) -> tuple[float, float]:
 def camera_pose(arm, q=None) -> tuple[np.ndarray, np.ndarray]:
     """The colour camera in the base frame: (its optical centre, R base <- optical frame)."""
     T, R = arm.tool(q)
-    return T + R @ CAM_IN_TOOL, R @ CAM_ROT
+    return T + R @ cam_in_tool(), R @ cam_rot()
+
+
+def user_y_sign() -> float | None:
+    """+1.0 when the user sits on +y (arm on user's right), -1.0 on -y (arm on user's left, flatbot), or None."""
+    side = cfg.workspace.get("user_side", None)
+    if side is None:
+        return None
+    s = str(side).strip().lower()
+    if s in ("+y", "left", "left_of_arm"):
+        return 1.0
+    if s in ("-y", "right", "right_of_arm"):
+        return -1.0
+    raise ValueError("workspace.user_side must be '+y' or '-y' (got %r)" % (side,))
 
 
 # ------------------------------------------------------------------ the workspace
@@ -91,7 +122,7 @@ def workspace() -> dict:
                 when=time.strftime("%Y-%m-%d %H:%M", time.localtime(st["t"])))
 
 
-_MOUTH: dict = {"at": None}
+_MOUTH: dict = {"at": None, "axis": None}
 
 
 def user_mouth() -> np.ndarray | None:
@@ -100,8 +131,9 @@ def user_mouth() -> np.ndarray | None:
     return _MOUTH["at"]
 
 
-def measured_mouth(m) -> None:
+def measured_mouth(m, approach_axis=None) -> None:
     _MOUTH["at"] = None if m is None else np.asarray(m, float)
+    _MOUTH["axis"] = None if m is None or approach_axis is None else np.asarray(approach_axis, float)
 
 
 def tip_floor(x: float, y: float) -> float:
@@ -136,7 +168,7 @@ def overlook_goal(arm) -> tuple[np.ndarray, np.ndarray]:
     _, R = arm.tool(captured("overlook"))
     ws = workspace()
     h = float(cfg.workspace.overlook_camera_height_m)
-    cam, a = R @ CAM_IN_TOOL, R @ CAM_ROT[:, 2]                 # the camera, and its optical axis, base frame
+    cam, a = R @ cam_in_tool(), R @ cam_rot()[:, 2]             # the camera, and its optical axis, base frame
     if -a[2] < 0.5:
         raise MoveError("the wrist camera does not look down from the overlook (its axis %.0f deg off vertical)"
                         % np.degrees(np.arccos(min(1.0, -a[2]))))
@@ -190,10 +222,38 @@ def at_food_detect_start(arm, q=None) -> None:
 
 
 # ------------------------------------------------------------------ the planner's world
-def user_obstacles(m) -> list[dict]:
-    """The user's head and torso round their measured mouth m, as the planner's world takes them."""
-    return [dict(name="user_head", position=[m[0] - 0.09, m[1], m[2] + 0.05], dims=[0.20, 0.18, 0.26]),
-            dict(name="user_torso", position=[m[0] - 0.12, m[1], m[2] - 0.30], dims=[0.28, 0.42, 0.45])]
+def user_obstacles(m, approach_axis=None) -> list[dict]:
+    """The user's head and torso round their measured mouth m, oriented behind the mouth along approach_axis (horizontal
+    unit vector pointing into the mouth; defaults to [-1, 0, 0] when omitted or within 5 deg of -x)."""
+    ax = (np.array([-1.0, 0.0, 0.0]) if approach_axis is None
+          else np.array([float(approach_axis[0]), float(approach_axis[1]), 0.0]))
+    n = float(np.linalg.norm(ax[:2]))
+    ax = np.array([-1.0, 0.0, 0.0]) if n < 1e-6 else ax / n
+    if ax[0] < 0.0 and abs(ax[1]) < 0.09:
+        ax = np.array([-1.0, 0.0, 0.0])
+    yaw = math.degrees(math.atan2(ax[1], ax[0])) - 180.0
+    m = np.asarray(m, float)
+    return [dict(name="user_head", position=(m + ax * 0.09 + np.array([0.0, 0.0, 0.05])).tolist(),
+                 dims=[0.20, 0.18, 0.26], rpy_deg=[0.0, 0.0, yaw]),
+            dict(name="user_torso", position=(m + ax * 0.12 + np.array([0.0, 0.0, -0.30])).tolist(),
+                 dims=[0.28, 0.42, 0.45], rpy_deg=[0.0, 0.0, yaw])]
+
+
+def exempt(inside) -> tuple[list[tuple[float, float, float]], tuple[str, ...]]:
+    """Feeding's contact-zone exemptions for Arm.check_world: (floor columns [(cx, cy, r)], box name prefixes)."""
+    cols = []
+    if "bowl" in inside:
+        try:
+            ws = workspace()
+            cols.append((*ws["bowl_xy"], ws["bowl_radius"] + float(cfg.motion.free_space.bowl_margin_m) + ws["error_m"]))
+        except FileNotFoundError:
+            pass
+    if "stand" in inside:
+        st = stand_box()
+        if st is not None:
+            cols.append((st["position"][0], st["position"][1], float(cfg.utensil.pick.stand_radius_m)))
+    skip = tuple({"bowl": "bowl_", "stand": "fork_stand", "user": "user_"}[k] for k in inside)
+    return cols, skip
 
 
 def table_x(error_m: float) -> list[float]:
@@ -266,7 +326,7 @@ def world(stand: bool = True, raise_table: bool = True) -> dict:
                             rpy_deg=[0.0, 0.0, math.degrees(a)]))
     m = user_mouth()
     if m is not None:
-        obs += user_obstacles(m)
+        obs += user_obstacles(m, _MOUTH.get("axis"))
     box = stand_box() if stand else None
     if box is not None:
         obs.append(box)

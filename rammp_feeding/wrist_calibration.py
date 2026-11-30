@@ -414,7 +414,9 @@ def calibrate(robot, arm, plan: bool = False) -> dict | None:
     log.info("  the utensil in the image: its tips at (%.1f, %.1f) px, its region %s", *fork[0], fork[1])
     res = dict(camera=str(cfg.profiles.camera), utensil=str(cfg.profiles.utensil), tip_px=fork[0], image_region_px=fork[1],
                camera_in_tool_m=[round(float(v), 5) for v in X[:3, 3]],
-               rotation_quat_xyzw=[round(v, 6) for v in matrix_quat(X[:3, :3])], spread_m=round(spread_m, 4),
+               rotation_quat_xyzw=[round(v, 6) for v in matrix_quat(X[:3, :3])],
+               tool_from_flange_m=[round(float(v), 5) for v in arm.kin.tool_from_flange_m],
+               spread_m=round(spread_m, 4),
                spread_deg=round(spread_deg, 3), poses=len(caps), square_m=float(WC.square_m), t=time.time())
     (state_dir() / "wrist_mount.json").write_text(json.dumps(res, indent=1))
     record.event("wrist_mount", **res)

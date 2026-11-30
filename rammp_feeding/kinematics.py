@@ -2,8 +2,9 @@
 rooted at arm_mount: forward kinematics of every link, the Jacobian, and a damped least-squares IK seeded from a nearby
 configuration (no IK service is offered: straight-line and scoop paths are ours).
 
-The tool frame is the flange (the URDF's arm_end_effector_link) plus arm.tool_from_flange_m: the 2F-85's TCP, the
-model's arm_tool_frame, the frame the utensil's tip model and the camera mount are measured in.
+The tool frame is the URDF's arm_tool_frame (0.120 m beyond arm_end_effector_link without a wrist puck, 0.134 m with
+Kinova's sensor puck on flatbot/gen_1_5), or an explicit arm.tool_from_flange_m override: the 2F-85's TCP, the frame
+the utensil's tip model and the camera mount are measured in.
 """
 
 from __future__ import annotations
@@ -38,9 +39,9 @@ class Joint:
 
 
 class Chain:
-    """The model's root (arm_mount) -> the flange, through the URDF's seven arm joints."""
+    """The model's root (arm_mount) -> the flange, through the URDF's seven arm joints, and the full link tree."""
 
-    def __init__(self, urdf: str | Path, tool_from_flange_m):
+    def __init__(self, urdf: str | Path, tool_from_flange_m=None):
         root = ET.fromstring(urdf) if isinstance(urdf, str) and urdf.lstrip().startswith("<") else ET.parse(str(urdf)).getroot()
         self.joints = []
         for j in root.findall("joint"):
@@ -49,22 +50,70 @@ class Chain:
                                      _origin(j), np.array([float(v) for v in (ax.get("xyz") if ax is not None else "0 0 1").split()]),
                                      j.get("type") in ("revolute", "continuous")))
         by_child = {j.child: j for j in self.joints}
+        self._by_parent: dict[str, list[Joint]] = {}
+        for j in self.joints:
+            self._by_parent.setdefault(j.parent, []).append(j)
         flange = next(lk.get("name") for lk in root.findall("link") if lk.get("name").endswith("end_effector_link"))
         chain, link = [], flange
         while link in by_child:
             chain.append(by_child[link])
             link = by_child[link].parent
         self.base = link
+        self.flange_link = flange
         self.chain = chain[::-1]                        # base -> flange
         self.arm = [j for j in self.chain if j.moving]
+        self._arm_index = {j.name: i for i, j in enumerate(self.arm)}
         assert len(self.arm) == 7, "expected 7 arm joints, got %d" % len(self.arm)
-        self.tool = np.eye(4)
-        self.tool[:3, 3] = np.asarray(tool_from_flange_m, float)
+        self.tool = self._resolve_tool(root, by_child, flange, tool_from_flange_m)
+        self.tool_from_flange_m = self.tool[:3, 3].copy()
         self.limits = {}                                # joint index -> (lo, hi) deg, the revolute ones
         for i, j in enumerate(self.arm):
             el = root.find("joint[@name='%s']/limit" % j.name)
             if el is not None and el.get("lower") is not None:
                 self.limits[i] = (math.degrees(float(el.get("lower"))), math.degrees(float(el.get("upper"))))
+
+    @staticmethod
+    def _resolve_tool(root, by_child: dict[str, Joint], flange: str, override) -> np.ndarray:
+        """flange <- tool_frame from the URDF (0.120 m on level, 0.134 m with sensor_puck), or an explicit override."""
+        if override is not None:
+            T = np.eye(4)
+            T[:3, 3] = np.asarray(override, float)
+            return T
+        tool_link = next((lk.get("name") for lk in root.findall("link") if lk.get("name").endswith("tool_frame")), None)
+        if tool_link is not None:
+            steps, cur = [], tool_link
+            while cur != flange and cur in by_child:
+                j = by_child[cur]
+                if j.moving:
+                    steps = []
+                    break
+                steps.append(j)
+                cur = j.parent
+            if cur == flange and steps:
+                T = np.eye(4)
+                for j in reversed(steps):
+                    T = T @ j.origin
+                return T
+        T = np.eye(4)
+        T[:3, 3] = [0.0, 0.0, 0.12]
+        return T
+
+    def link_poses(self, q_deg) -> dict[str, np.ndarray]:
+        """4x4 base <- link transform for every link in the URDF (arm joints at q_deg; other moving joints at 0)."""
+        q = np.radians(np.asarray(q_deg, float))
+        poses: dict[str, np.ndarray] = {self.base: np.eye(4)}
+        stack = [self.base]
+        while stack:
+            parent = stack.pop()
+            Tp = poses[parent]
+            for j in self._by_parent.get(parent, ()):
+                T = Tp @ j.origin
+                idx = self._arm_index.get(j.name)
+                if idx is not None:
+                    T = T @ _axis_rot(j.axis, q[idx])
+                poses[j.child] = T
+                stack.append(j.child)
+        return poses
 
     def flange(self, q_deg) -> np.ndarray:
         q = np.radians(np.asarray(q_deg, float))

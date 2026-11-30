@@ -245,6 +245,10 @@ def check(robot, arm) -> int:
 
 
 def main(argv=None) -> int:
+    raw_args = sys.argv[1:] if argv is None else list(argv)
+    if raw_args and raw_args[0] == "certify":
+        from rammp_feeding.certify import main as certify_main
+        return certify_main(raw_args[1:])
     ap = argparse.ArgumentParser(prog="rammp", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["check", "state", "home", "detect", "perceive", "acquire", "rise", "deliver",
                                         "retract", "feed", "locate-scene", "calibrate-scene", "calibrate-wrist",

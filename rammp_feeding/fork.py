@@ -118,7 +118,7 @@ def need() -> None:
                (() if top() else ("utensil.pick.open_side",)) if cfg.get(k, None) is None]
     if not used():
         missing.insert(0, "utensil.pick.use (no stand to pick the fork from here)")
-    if scene.CAM_IN_TOOL is None:
+    if scene.cam_in_tool() is None:
         missing.append("the wrist camera's mount (rammp calibrate-wrist)")
     if missing:
         raise RuntimeError("the fork's stand: not set up on this robot yet (not measured: %s; docs/porting.md)"
@@ -131,8 +131,8 @@ def fingertips_in_tool() -> np.ndarray:
     glass_to_optical_m added, through the camera's mount)."""
     need()
     d = float(P().glass_to_fingertips_m) + float(cfg.camera.get("glass_to_optical_m", 0.0))
-    a = scene.CAM_ROT[:, 2]                             # the camera's axis, tool frame
-    return np.array([0.0, 0.0, (d + float(scene.CAM_IN_TOOL @ a)) / a[2]])
+    a = scene.cam_rot()[:, 2]                           # the camera's axis, tool frame
+    return np.array([0.0, 0.0, (d + float(scene.cam_in_tool() @ a)) / a[2]])
 
 
 # ------------------------------------------------------------------ what the arm holds here

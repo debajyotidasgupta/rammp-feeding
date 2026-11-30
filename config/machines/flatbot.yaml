@@ -1,0 +1,75 @@
+# flatbot (snorlax): versioned copy of /srv/rammp_feeding/config/local.yaml (mounted at /config).
+# Kinova Gen3 on 30 deg adapter plate + Kinova sensor puck (arm_tool_frame at 0.134 m from flange, read from URDF),
+# arm on user's left (user at -y), OAK-D Pro wrist camera through Puck, scene camera off.
+
+profiles:
+  camera: oak_d_pro
+  scene_camera: oak_d_pro_w
+  utensil: fork
+  bowl: front
+  food: cubes
+
+utensil:
+  glass_to_tip_m: 0.368               # 14.5 in picked fork, from wrist camera glass along its axis to tines
+  pick:
+    use: true
+    holder: top                       # black box top holder (24 x 58 mm opening, 1.5 in / 38.1 mm deep)
+    glass_to_fingertips_m: 0.130      # 5 1/8 in from wrist camera glass to closed fingertips
+    prompts: [black rectangular opening, black rectangle, rectangular hole]
+    opening_m: [0.024, 0.058, 0.0381]
+    above_m: 0.04
+    insert_m: 0.0265
+    floor_clear_m: 0.004
+    lift_m: 0.07
+    seat_tol_m: 0.02
+    look_offset_m: [-0.0054, -0.0071, 0.0]
+
+bowl:
+  floor_above_table_m: 0.005
+  rim_radius_m: 0.045                 # clear cup inside blue bowl (8.6 cm wide, 8 cm deep)
+  height_m: 0.08
+
+workspace:
+  user_side: -y                       # arm on user's left (user at -y); mirrors scoop turn and second look
+  table_extent_m: {x: [0.50, 1.00], y: [-0.60, 0.40]}
+  table_height_m: 0.229               # 29.5 in table above flatbot's floor layer (-0.5207 m); verify by wrist depth
+  bowl_centre_m: [0.50, -0.10]        # certified by rammp certify for 29.5 in table + 14.5 in fork (22 deg overlook)
+  overlook_camera_height_m: 0.443     # certified height for 22 deg tilted overlook clearing 8 cm cup rim by 75 mm
+
+motion:
+  home_max_tilt_deg: 135.0            # home holds fork level; transitions to/from bowl may tilt through 123-128 deg
+  free_space:
+    min_tip_above_table_m: 0.127      # 5 in minimum fork-tip clearance over the table
+
+acquisition:
+  scoop:
+    turn_deg: null                    # derived from workspace.user_side (-90 deg)
+    rot_exp: 3.0                      # late turn near cup rim
+    speed_dps: 25.0
+
+delivery:
+  second_look_m: null                 # derived from workspace.user_side ([0.0, +0.050, 0.0])
+
+perception:
+  bowl_prompts: [blue plate, blue bowl, bowl, dish, plate]
+  scene:
+    use: false                        # wrist camera locates bowl directly
+  wrist_calibration:                  # 10 x 14 ChArUco poster standing upright facing the fork
+    squares: [10, 14]
+    square_m: 0.040
+    marker_ratio: 0.75
+    dictionary: DICT_4X4_100
+    legacy_pattern: false
+    out_m: 0.0
+    max_scale_error: 0.04
+    max_spread_m: 0.010
+
+guards:
+  torque_step_nm:                     # operator's choice on flatbot (driver contact stop on observe)
+    default: 1000.0
+    approach: 1000.0
+    plunge_in_food: 1000.0
+    scoop: 1000.0
+    swing: 1000.0
+    retract: 1000.0
+    free_space: 1000.0

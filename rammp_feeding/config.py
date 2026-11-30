@@ -147,7 +147,9 @@ def load() -> Cfg:
             m = read_json(wm)
             mine = m.get("camera") == c["profiles"]["camera"]                    # (this camera's, else not taken)
             mount = mine and dict(camera_in_tool_m=_numbers(m, "camera_in_tool_m", 3),
-                                  rotation_quat_xyzw=_numbers(m, "rotation_quat_xyzw", 4))
+                                  rotation_quat_xyzw=_numbers(m, "rotation_quat_xyzw", 4),
+                                  **({"tool_from_flange_m": _numbers(m, "tool_from_flange_m", 3)}
+                                     if "tool_from_flange_m" in m else {}))
             pixels = mine and m.get("utensil") == c["profiles"]["utensil"] and dict(   # the utensil's pixels, the same run
                 tip_px=_numbers(m, "tip_px", 2), image_region_px=_numbers(m, "image_region_px", 4))
         except (Unreadable, ValueError, AttributeError) as e:
@@ -196,8 +198,11 @@ def apply_parameters(values: dict) -> None:
 def reload() -> Cfg:
     """Load again (after RAMMP_STATE_DIR / RAMMP_SET changed: the node's parameters), into the same `cfg` object. Modules
     that keep a section of it (`DL = cfg.delivery`) keep the old values: reload before importing them."""
+    import sys
     cfg.clear()
     cfg.update(load())
+    if "rammp_feeding.scene" in sys.modules:
+        sys.modules["rammp_feeding.scene"].refresh_mount()
     return cfg
 
 # The site's own values -- measured on the robot (the wrist camera's mount, the utensil against that camera) or set

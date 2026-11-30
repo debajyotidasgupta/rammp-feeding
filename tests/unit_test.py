@@ -110,7 +110,7 @@ class Kinematics(unittest.TestCase):
         q = scene.captured("home")
         F = self.kin.flange(q)
         T, _ = self.kin.fk(q)
-        self.assertTrue(np.allclose(T, F[:3, 3] + F[:3, :3] @ np.array(cfg.arm.tool_from_flange_m)))
+        self.assertTrue(np.allclose(T, F[:3, 3] + F[:3, :3] @ self.kin.tool_from_flange_m))
 
 
 class Motion(unittest.TestCase):
@@ -2274,6 +2274,75 @@ class Node(unittest.TestCase):
                 raise KeyboardInterrupt
         with self.assertRaises(KeyboardInterrupt):
             Camera("/c", "/d", check=check).frame(wait_s=5.0)
+
+class FlatbotPortability(unittest.TestCase):
+    def test_chain_reads_arm_tool_frame_from_urdf_including_sensor_puck(self):
+        from rammp_feeding.kinematics import Chain
+        c_lvl = Chain(ROOT / "tests" / "arm_level.urdf")
+        c_fb = Chain(ROOT / "tests" / "arm_flatbot.urdf")
+        self.assertTrue(np.allclose(c_lvl.tool_from_flange_m, [0.0, 0.0, 0.120]))
+        self.assertTrue(np.allclose(c_fb.tool_from_flange_m, [0.0, 0.0, 0.134]))
+        q = [0.0] * 7
+        poses = c_fb.link_poses(q)
+        self.assertIn("arm_sensor_puck_link", poses)
+        self.assertIn("arm_robotiq_85_base_link", poses)
+        self.assertTrue(np.allclose(poses["arm_tool_frame"][:3, 3], c_fb.fk(q)[0]))
+
+    def test_held_exempt_allows_non_feeding_contact_zones(self):
+        from unittest import mock
+        from rammp_feeding.arm import Held
+
+        class Cup(Held):
+            name = "the cup"
+            camera = False
+            tip_in_tool = np.array([0.0, 0.0, 0.05])
+            max_tilt_deg = 180.0
+
+            def spheres(self, arm, carrying):
+                return [[0.0, 0.0, 0.05, 0.04]]
+
+            def boxes(self):
+                return (np.array([[0.5, 0.0, 0.2]]), np.array([np.eye(3)]), np.array([[0.3, 0.3, 0.025]]), ["table"])
+
+            def exempt(self, inside):
+                return [], tuple("table" for k in inside if k == "table")
+
+        robot = FakeRobot(Scene(), scene.captured("home"))
+        arm = Arm(robot, held=Cup())
+        # Move from q0 (clear of box) to q1 (sphere inside box): non-exempt refuses, inside=("table",) passes
+        q0 = arm.q()
+        T0, R0 = arm.tool(q0)
+        q1 = arm.ik(T0 - np.array([0.0, 0.0, 0.06]), R0, q0)
+        self.assertIsNotNone(q1)
+        T1, R1 = arm.tool(q1)
+        p = [q0, q1]
+        with mock.patch.object(Cup, "boxes", return_value=(
+                np.array([T1 + R1 @ np.array([0.0, 0.0, 0.05])]), np.array([np.eye(3)]),
+                np.array([[0.03, 0.03, 0.02]]), ["table"])):
+            with self.assertRaises(MoveError):
+                arm.check_world(p, "into table")
+            arm.check_world(p, "set down", inside=("table",))
+
+    def test_user_obstacles_orient_behind_approach_axis(self):
+        m = np.array([0.0, 0.0, 0.5])
+        o_def = scene.user_obstacles(m)
+        self.assertTrue(np.allclose(o_def[0]["position"], [-0.09, 0.0, 0.55]))
+        o_y = scene.user_obstacles(m, approach_axis=[0.0, -1.0, 0.0])
+        self.assertTrue(np.allclose(o_y[0]["position"], [0.0, -0.09, 0.55]))
+
+    def test_certify_flatbot_urdf_with_sensor_puck(self):
+        from rammp_feeding.certify import SiteSpec, WorldCollider, certify_fork_holder, certify_home
+        from rammp_feeding.kinematics import Chain
+        kin = Chain(ROOT / "tests" / "arm_flatbot.urdf")
+        col = WorldCollider(kin)
+        spec = SiteSpec()
+        h = certify_home(kin, col, spec, fork_level=True)
+        self.assertTrue(h["ok"], h)
+        self.assertGreaterEqual(h["margin_deg"], spec.min_margin_deg)
+        fk = certify_fork_holder(kin, col, spec, quick=True)
+        self.assertTrue(fk["ok"], fk)
+        self.assertGreaterEqual(fk["margin_deg"], spec.min_margin_deg)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

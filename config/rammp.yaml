@@ -45,13 +45,15 @@ planner:                         # the shared planner: the arm's paths; the uten
 
 arm:
   base_frame: arm_mount         # the model's root: every position here, the planner's world, the scene camera's parent
-  tool_from_flange_m: [0.0, 0.0, 0.12]   # the 2F-85's TCP (the model's arm_tool_frame): the utensil and camera mount
-                                # are measured in it
+  tool_from_flange_m: null      # null: from the URDF's arm_tool_frame (0.120 m without sensor puck, 0.134 m with one
+                                # on flatbot/gen_1_5); set [x, y, z] only to override
 
 face:
   model: /opt/models/face_landmarker.task   # MediaPipe's face landmarker (in the image)
 
 workspace:                      # arm base frame, m (where the bowl and the table are: the scene camera's reading)
+  user_side: null               # SITE: '+y' (user to the arm's left, lab) or '-y' (user to the arm's right, flatbot);
+                                # sets default scoop turn sign and delivery second-look side when those are null
   bowl_centre_m: null           # SITE [x, y]: where the operator lays the bowl -- the scene camera's bowl nearest it is taken
   bowl_centre_error_m: 0.03     # with no scene camera (perception.scene.use false): how far from bowl_centre_m the bowl
                                 # may be laid -- the first look's bowl grows by it, until the wrist camera measures it

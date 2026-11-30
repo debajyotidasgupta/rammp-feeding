@@ -234,7 +234,7 @@ def calibrate(robot, arm) -> dict | None:
     """This camera's pose through the board: what it sees of it here, then the wrist camera's route over it (from
     feeding_start and back; the board kept still); written and published."""
     from rammp_feeding import wrist_calibration as wc
-    from rammp_feeding.scene import CAM_IN_TOOL, CAM_ROT
+    from rammp_feeding.scene import cam_in_tool, cam_rot
     if not in_use():
         raise RuntimeError("no scene camera in use (perception.scene.use false): nothing to calibrate")
     if from_platform():
@@ -253,7 +253,7 @@ def calibrate(robot, arm) -> dict | None:
     if caps is None:
         return None
     X = np.eye(4)
-    X[:3, :3], X[:3, 3] = CAM_ROT, CAM_IN_TOOL
+    X[:3, :3], X[:3, 3] = cam_rot(), cam_in_tool()
     B, spread_m, _ = wc.board_in_base(caps, X)
     T = camera_in_base(B, C, robot.transform(str(SC.link_frame), cam.colour_frame))
     res = dict(parent_frame=str(cfg.arm.base_frame), child_frame=str(SC.link_frame), xyz=[round(float(v), 5) for v in T[:3, 3]],

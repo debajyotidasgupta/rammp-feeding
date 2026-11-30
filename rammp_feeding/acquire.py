@@ -158,15 +158,18 @@ def plan_scoop(arm: Arm, q0, T0, R0, food: Food) -> dict:
         x = min(1.0, max(0.0, (s - frm) / (1 - frm)))
         return piv0 + np.array([0, 0, rise * s]) + x * x * (3 - 2 * x) * back
 
+    td = S.get("turn_deg", None)
+    turn_deg = float(90.0 * (scene.user_y_sign() or 1.0) if td is None else td)
+
     def at(s):
-        R = rot("x", float(S.turn_deg) * s ** float(S.rot_exp)) @ R0
+        R = rot("x", turn_deg * s ** float(S.rot_exp)) @ R0
         return piv_at(s) - R @ o_piv, R
     path, why = arm.homotopy(q0, at, int(S.waypoints))
     if path is None:
         raise MoveError("no continuous scoop path from here (%s) -- nothing moved" % why)
     log.info("    scoop: the food rises %.0f mm, %.0f mm across to over the bowl's centre, turning %.0f deg; joint margin "
              ">= %.1f deg",
-             1000 * rise, 1000 * np.linalg.norm(back), float(S.turn_deg), min(arm.margin(q) for q in path))
+             1000 * rise, 1000 * np.linalg.norm(back), turn_deg, min(arm.margin(q) for q in path))
     return dict(path=path, o_piv=o_piv, plan=np.array([piv_at(k / 400) for k in range(401)]), piv0=piv0)
 
 

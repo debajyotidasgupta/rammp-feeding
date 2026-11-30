@@ -96,7 +96,9 @@ def present(robot, arm: Arm, face, out: Path | None, wait_open: bool = True, ope
     for look in (1, 2):
         if look == 2:
             T, R = arm.tool()
-            arm.straight(T + np.array(DL.second_look_m, float), R, float(DL.look_mps), "to the second look",
+            sl = DL.get("second_look_m", None)
+            shift = np.array([0.0, -0.050 * (scene.user_y_sign() or 1.0), 0.0] if sl is None else sl, float)
+            arm.straight(T + shift, R, float(DL.look_mps), "to the second look",
                          carrying=True)
         face.orient(scene.camera_pose(arm)[1])
         if not face.find(cam, float(DL.face_find_s)):
@@ -110,7 +112,7 @@ def present(robot, arm: Arm, face, out: Path | None, wait_open: bool = True, ope
             got = cam.frame()
         mouth = measure_mouth(robot, arm, face, got[0], got[1], out, look)
         if mouth is not None:
-            scene.measured_mouth(mouth)                     # the user in the planner's world from here on
+            scene.measured_mouth(mouth, axis(arm.tool()[1]))   # the user in the planner's world from here on
             record.save_json(out, "mouth.json", dict(mouth=[float(v) for v in mouth], t=time.time()))
             approach(arm, mouth)
             return 0

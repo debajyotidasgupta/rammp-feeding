@@ -47,7 +47,7 @@ def chain(robot) -> Chain:
     if urdf is None:
         raise RuntimeError("no arm model on %s -- is the arm's description node (arm_state_publisher) up?"
                            % cfg.ros.robot_description)
-    kin = Chain(urdf, cfg.arm.tool_from_flange_m)
+    kin = Chain(urdf, cfg.arm.get("tool_from_flange_m", None))
     if kin.base != str(cfg.arm.base_frame):
         raise RuntimeError("the arm's model is rooted at %s, not arm.base_frame (%s)" % (kin.base, cfg.arm.base_frame))
     return kin
@@ -172,6 +172,11 @@ class Held:
     def push_world(self, robot) -> None:
         """Its collision world into the shared planner, before each planned move, as scene.push_world."""
 
+    def exempt(self, inside: Sequence[str]) -> tuple[list[tuple[float, float, float]], tuple[str, ...]]:
+        """Regions exempt from floor and box checks when moving into `inside`: (floor columns [(cx, cy, r)], box name
+        prefixes). Default exempts 'user' -> ('user_',); subclasses override for their own contact zones."""
+        return [], tuple("user_" for k in inside if k == "user")
+
 
 def joint_cap(dps: float) -> float:
     """A cruise speed held under the cap every joint runs under (motion.joint_speed_cap_dps)."""
@@ -188,6 +193,10 @@ class Arm:
         from rammp_feeding.scene import tip_in_tool       # (the tip model: the wrist camera's intrinsics and mount)
         self.robot, self.kin, self.held = robot, kin or chain(robot), held
         self.last_run = None                            # the last travel's timed path (points, durations): retrace
+        cal_tff = cfg.camera.mount.get("tool_from_flange_m", None)
+        if cal_tff is not None and np.linalg.norm(np.asarray(cal_tff, float) - self.kin.tool_from_flange_m) > 1e-3:
+            log.warning("wrist_mount.json was calibrated with tool_from_flange_m=%s, but this URDF has %s -- "
+                        "re-run rammp calibrate-wrist", cal_tff, np.round(self.kin.tool_from_flange_m, 4).tolist())
         if held is None:
             self.cam = robot.camera_model("camera") if measured else None
             self.tip_tool = tip_in_tool(self.cam) if measured else None
@@ -392,18 +401,7 @@ class Arm:
         nothing moved."""
         from rammp_feeding import scene
         floor, spheres, boxes = self._checks(carrying)
-        cols = []                                       # (x, y, radius): columns where the floor is the move's own
-        if "bowl" in inside:
-            try:
-                ws = scene.workspace()
-                cols.append((*ws["bowl_xy"], ws["bowl_radius"] + float(M.free_space.bowl_margin_m) + ws["error_m"]))
-            except FileNotFoundError:
-                pass
-        if "stand" in inside:
-            st = scene.stand_box()
-            if st is not None:
-                cols.append((st["position"][0], st["position"][1], float(cfg.utensil.pick.stand_radius_m)))
-        skip = tuple({"bowl": "bowl_", "stand": "fork_stand", "user": "user_"}[k] for k in inside)
+        cols, skip = scene.exempt(inside) if self.held is None else self.held.exempt(inside)
         if boxes is not None and len(boxes[0]) and skip:
             keep = [i for i, n in enumerate(boxes[3]) if not n.startswith(skip)]
             boxes = (boxes[0][keep], boxes[1][keep], boxes[2][keep], [boxes[3][i] for i in keep])

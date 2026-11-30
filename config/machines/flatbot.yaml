@@ -20,9 +20,11 @@ utensil:
     above_m: 0.04
     insert_m: 0.0265
     floor_clear_m: 0.004
+    gripper_open: 0.0
     lift_m: 0.07
     seat_tol_m: 0.02
     look_offset_m: [-0.0054, -0.0071, 0.0]
+    look_turn_deg: 0.0
 
 bowl:
   floor_above_table_m: 0.005
@@ -32,9 +34,9 @@ bowl:
 workspace:
   user_side: -y                       # arm on user's left (user at -y); mirrors scoop turn and second look
   table_extent_m: {x: [0.50, 1.00], y: [-0.60, 0.40]}
-  table_height_m: 0.229               # 29.5 in table above flatbot's floor layer (-0.5207 m); verify by wrist depth
-  bowl_centre_m: [0.50, -0.10]        # certified by rammp certify for 29.5 in table + 14.5 in fork (22 deg overlook)
-  overlook_camera_height_m: 0.443     # certified height for 22 deg tilted overlook clearing 8 cm cup rim by 75 mm
+  table_height_m: 0.28                # measured by snorlax wrist camera depth around the fork stand
+  bowl_centre_m: [0.639, -0.223]      # measured bowl centre on snorlax
+  overlook_camera_height_m: 0.40      # measured overlook camera height over table on snorlax
 
 motion:
   home_max_tilt_deg: 135.0            # home holds fork level; transitions to/from bowl may tilt through 123-128 deg

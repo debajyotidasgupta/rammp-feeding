@@ -1,0 +1,90 @@
+# The lab Jetson (debajyoti@jetson, 192.168.1.20; the arm at 192.168.1.10): versioned copy of
+# ~/.config/rammp_feeding/local.yaml (mounted at /config). Level Kinova Gen3 (dojo, no sensor puck -> arm_tool_frame
+# 0.120 m read from URDF), user on arm's left (+y), two D435i (wrist serial 033322070302, scene serial 036522071464).
+
+profiles:
+  camera: realsense_d435i
+  scene_camera: realsense_d435i_scene
+
+utensil:
+  glass_to_tip_m: 0.362         # the D435i's front glass to the tines, the fork held by its block (the user, 2026-11-16)
+  punch_floor_margin_m: 0.0     # the plunge to the floor the wrist camera reads: 5 mm above it stopped short of piercing (2026-11-09)
+  pick:                         # the fork picked from its stand beside the bowl (the block's opening, from fork_look)
+    use: true
+    holder: side                # side-opening stand beside the bowl
+    glass_to_fingertips_m: 0.139   # the closed fingers' ends from the wrist camera's glass (a ruler)
+    above_m: 0.05                # over the opening from this fork_look: 0.10 takes joint 6 past its limit
+    insert_m: 0.028              # the finger ends this far under the rim (0.028 locks; 0.015 stayed above the walls)
+    floor_clear_m: 0.006         # the opening reads 36-37 mm deep
+    look_offset_m: [-0.0016, 0.0025, 0.0]   # measured against a seat the fingers centred (2026-11-16)
+    open_side: [0.0, -1.0]       # the holder opens away from its post: the arm's -y from fork_look
+
+perception:
+  bowl_prompts: [bowl, dish, plate]   # SAM3's words for the bowl in the wrist camera: the best match is taken
+  scene:
+    use: false                  # the scene camera does not see the bowl beside the fork's stand: each meal's first look is over
+                                # workspace.bowl_centre_m
+  wrist_calibration:            # the lab's board: calib.io ChArUco, legacy layout, 8 rows x 6 columns, DICT_4X4 from ID 0
+    squares: [6, 8]             # columns, rows (OpenCV's order)
+    square_m: 0.027             # its checker as printed (a ruler: the A4 sheet printed at 91 %)
+    marker_ratio: 0.733         # its marker side / its checker (22 / 30, the board's caption)
+    dictionary: DICT_4X4_50
+    legacy_pattern: true
+    rise_m: 0.0                 # from the 41 cm home: no rise
+    pivot_m: 0.42               # the board 0.42 m below the tool at home (the 36 cm fork above it)
+    out_m: 0.0                  # home is over the board (flat on the table)
+
+guards:
+  torque_step_nm:               # OFF on every move: no move stops on a torque step (the operator's choice, 2026-11-10)
+    default: 1000.0
+    approach: 1000.0
+    plunge_in_food: 1000.0
+    scoop: 1000.0
+    swing: 1000.0
+    retract: 1000.0
+    free_space: 1000.0
+
+workspace:
+  user_side: +y                 # lab layout: user to the arm's left (+y; +90 deg scoop turn, -y second look)
+  table_extent_m: {x: [0.15, 0.76], y: [-0.30, 0.80]}   # its near edge kept 15 cm from the arm's base (the planner's
+                                # raised table box at 8 cm met the arm's own links with the bowl this close)
+  bowl_centre_m: [0.236, 0.370]   # beside the fork's stand (the wrist camera's reading, 2026-11-17)
+  table_height_m: -0.026        # the wrist camera's depth round the fork's stand, from fork_look
+  overlook_camera_height_m: 0.55   # the 36 cm fork held: at 0.45-0.50 its tip hangs inside the bowl's keep-out
+
+scene_camera:
+  error_m: 0.08                 # this placement (low, the table seen edge-on) read the bowl 107 mm off (2026-11-09)
+
+bowl:
+  floor_above_table_m: 0.002    # the wrist camera reads this bowl's floor 1.5-2.4 mm above the table (five plunges, 2026-11-09)
+  rim_radius_m: 0.080           # the dark bowl's rim, by the wrist camera ...
+  height_m: 0.069               # ... and its top over the table (no scene camera: the first look's, until it measures it)
+
+record:                         # the run record, kept on this lab robot (debugging)
+  enabled: true
+
+drinking:                           # rammp-drinking: the black tumbler (lid, square C-handle), measured by the wrist camera
+  sip_s: 5.0                        # the cup held at the mouth this long
+  delivery:
+    wait_open: true                 # MediaPipe open-mouth detection before approaching (override: --no-wait-open)
+    pre_approach_wait_s: 0.0        # optional pre-approach pause (override: --wait-s)
+    stop_m: 0.15                    # the cup's rim this far short of the mouth
+  table:                            # the cup's own small table beyond the board (the wrist camera from drink_gaze)
+    height_m: 0.022
+    extent_m: {x: [0.55, 1.10], y: [-0.45, 0.80]}   # its near edge clear of the arm's base
+  mug:
+    radius_m: 0.048                 # its front 0.809 and the handle's plane (through the axis) 0.857
+    height_m: 0.247                 # its lid's top 0.269 over the table's 0.022
+    handle_centre_above_bottom_m: 0.106   # the C's centre as find-handle takes it (0.128) over the table
+    handle_to_axis_m: [0.0, 0.091, -0.007]  # the axis beside the handle (its frame: x up, y right to left, z out of its face)
+    tip_in_tool_m: [0.091, 0.117, 0.071]  # the lid's rim nearest the user, the cup held as picked
+  handle:
+    prompts: [handle, mug handle, cup handle]
+    inlier_m: 0.12                  # the whole C (17 x 8 cm)
+  grasp:
+    inside_bottom_m: [0.0, 0.0, 0.008]    # the closed fingers in the C's opening, their tips about 4 cm past its face ...
+    inside_top_m: [0.025, 0.0, 0.008]     # ... and up under its top bar, where they open across it
+    lifted_m: [0.208, 0.0, 0.008]
+
+motion:
+  joint_accel_dps2: 60.0          # faster than the default 45 (the controller's cap: 72), as the operator asked
